@@ -49,6 +49,13 @@ Para que el enlace del correo vuelva correctamente a la app, configura en **Auth
 
 El registro ya envía `emailRedirectTo` con el origen actual de la app. Si abres el correo en otro dispositivo, el enlace no podrá volver a `localhost`: usa la URL desplegada o confirma desde el mismo ordenador.
 
+### Contraseñas seguras e invitaciones
+
+- Al registrarte o cambiar la contraseña se exigen **8 caracteres como mínimo**, una **mayúscula**, un **número** y un **carácter especial**. La lista de requisitos se actualiza en tiempo real y el botón permanece deshabilitado hasta cumplirlos y repetir la contraseña.
+- Los enlaces con `type=invite` o `type=recovery` (o el evento `PASSWORD_RECOVERY`) abren una vista obligatoria **Crear contraseña** que bloquea el resto de la app hasta guardarla con `supabase.auth.updateUser`.
+- Tras guardarla se limpian los tokens de la URL y el flujo no vuelve a aparecer al recargar.
+- En el login hay un enlace **¿Olvidaste tu contraseña?** que envía el correo de recuperación con `resetPasswordForEmail`.
+
 ## Scripts
 
 | Script | Descripción |

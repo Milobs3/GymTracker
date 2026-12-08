@@ -53,10 +53,32 @@ export function messageForAuthError(error: unknown): string {
     return 'Ya existe una cuenta con ese email. Inicia sesión.'
   }
   if (
+    message.includes('new password should be different') ||
+    message.includes('same password')
+  ) {
+    return 'La nueva contraseña no puede ser igual a la anterior.'
+  }
+  if (
+    message.includes('auth session missing') ||
+    message.includes('session missing') ||
+    message.includes('user not found') ||
+    message.includes('email link is invalid') ||
+    message.includes('has expired') ||
+    message.includes('token has expired')
+  ) {
+    return 'El enlace ha caducado o no es válido. Solicita uno nuevo.'
+  }
+  if (
+    message.includes('weak password') ||
+    message.includes('password is too weak')
+  ) {
+    return 'La contraseña es demasiado débil. Usa al menos 8 caracteres, una mayúscula, un número y un carácter especial.'
+  }
+  if (
     message.includes('password should be at least') ||
     message.includes('password is too short')
   ) {
-    return 'La contraseña debe tener al menos 6 caracteres.'
+    return 'La contraseña debe tener al menos 8 caracteres.'
   }
   if (message.includes('unable to validate email') || message.includes('invalid email')) {
     return 'El email no es válido.'

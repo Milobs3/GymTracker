@@ -11,6 +11,7 @@ import { AuthView } from './pages/AuthView'
 import { HistoryPage } from './pages/HistoryPage'
 import { RoutineEditorPage } from './pages/RoutineEditorPage'
 import { RoutinesPage } from './pages/RoutinesPage'
+import { SetPasswordView } from './pages/SetPasswordView'
 import { TrainPage } from './pages/TrainPage'
 
 function AppRoutes() {
@@ -29,10 +30,14 @@ function AppRoutes() {
 }
 
 function Root() {
-  const { session, loading } = useAuth()
+  const { session, loading, requiresPasswordSetup } = useAuth()
 
   if (!isSupabaseConfigured) return <ConfigNotice />
   if (loading) return <LoadingScreen message="Comprobando sesión…" />
+
+  // Invitación o recuperación: nada más hasta que defina su contraseña.
+  if (requiresPasswordSetup) return <SetPasswordView />
+
   if (!session) return <AuthView />
 
   return (

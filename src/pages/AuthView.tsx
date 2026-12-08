@@ -1,22 +1,28 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Button } from '../components/Button'
 import { DumbbellIcon } from '../components/icons'
+import { PasswordChecklist } from '../components/PasswordChecklist'
+import { PasswordInput } from '../components/PasswordInput'
 import { Spinner } from '../components/Spinner'
 import { useAuth } from '../context/AuthContext'
 import { messageForAuthError } from '../lib/errors'
+import { isStrongPassword } from '../lib/password'
 
 type Mode = 'login' | 'signup'
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 const inputClass =
   'h-12 w-full rounded-xl border border-zinc-700/70 bg-zinc-800/70 px-3.5 text-base text-zinc-100 outline-none placeholder:text-zinc-500 focus:border-lime-400/70 focus:ring-2 focus:ring-lime-400/20 disabled:opacity-60'
 
 export function AuthView() {
-  const { signIn, signUp } = useAuth()
+  const { signIn, signUp, requestPasswordReset } = useAuth()
   const [mode, setMode] = useState<Mode>('login')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [showPassword, setShowPassword] = useState(false)
+  const [confirmPassword, setConfirmPassword] = useState('')
   const [pending, setPending] = useState(false)
+  const [resetting, setResetting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
 
@@ -43,6 +49,8 @@ export function AuthView() {
   const switchMode = (next: Mode) => {
     if (next === mode) return
     setMode(next)
+    setPassword('')
+    setConfirmPassword('')
     setError(null)
     setNotice(null)
   }
@@ -58,13 +66,25 @@ export function AuthView() {
       setError('Escribe tu email.')
       return
     }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+    if (!EMAIL_PATTERN.test(cleanEmail)) {
       setError('El email no parece válido.')
       return
     }
-    if (password.length < 6) {
-      setError('La contraseña debe tener al menos 6 caracteres.')
-      return
+
+    if (mode === 'login') {
+      if (!password) {
+        setError('Escribe tu contraseña.')
+        return
+      }
+    } else {
+      if (!isStrongPassword(password)) {
+        setError('La contraseña no cumple todos los requisitos de seguridad.')
+        return
+      }
+      if (password !== confirmPassword) {
+        setError('Las contraseñas no coinciden.')
+        return
+      }
     }
 
     setPending(true)
@@ -79,6 +99,7 @@ export function AuthView() {
           )
           setMode('login')
           setPassword('')
+          setConfirmPassword('')
         } else {
           setNotice('Cuenta creada. ¡Bienvenido!')
         }
@@ -90,7 +111,41 @@ export function AuthView() {
     }
   }
 
+  const handleForgotPassword = async () => {
+    setError(null)
+    setNotice(null)
+
+    const cleanEmail = email.trim()
+    if (!cleanEmail) {
+      setError('Escribe tu email para enviarte el enlace de recuperación.')
+      return
+    }
+    if (!EMAIL_PATTERN.test(cleanEmail)) {
+      setError('El email no parece válido.')
+      return
+    }
+
+    setResetting(true)
+    try {
+      await requestPasswordReset(cleanEmail)
+      setNotice(
+        'Si existe una cuenta con ese email, te hemos enviado un enlace para crear una contraseña nueva. Revisa tu bandeja de entrada.',
+      )
+    } catch (err) {
+      setError(messageForAuthError(err))
+    } finally {
+      setResetting(false)
+    }
+  }
+
   const isLogin = mode === 'login'
+  const disabled = pending || resetting
+  const canSubmit = isLogin
+    ? !disabled
+    : !disabled &&
+      isStrongPassword(password) &&
+      confirmPassword.length > 0 &&
+      password === confirmPassword
 
   return (
     <div className="relative flex min-h-dvh flex-col bg-zinc-950 px-5 pt-[calc(3rem+env(safe-area-inset-top))] pb-[calc(2rem+env(safe-area-inset-bottom))]">
@@ -158,43 +213,63 @@ export function AuthView() {
                 autoCorrect="off"
                 spellCheck={false}
                 value={email}
-                disabled={pending}
+                disabled={disabled}
                 onChange={(event) => setEmail(event.target.value)}
                 placeholder="tucorreo@ejemplo.com"
                 className={inputClass}
               />
             </div>
 
-            <div>
-              <label
-                htmlFor="auth-password"
-                className="mb-1.5 block text-[11px] font-semibold tracking-wide text-zinc-500 uppercase"
-              >
-                Contraseña
-              </label>
-              <div className="relative">
-                <input
-                  id="auth-password"
-                  type={showPassword ? 'text' : 'password'}
-                  autoComplete={isLogin ? 'current-password' : 'new-password'}
-                  value={password}
-                  disabled={pending}
-                  onChange={(event) => setPassword(event.target.value)}
-                  placeholder={isLogin ? 'Tu contraseña' : 'Mínimo 6 caracteres'}
-                  className={`${inputClass} pr-20`}
-                />
+            <PasswordInput
+              id="auth-password"
+              label="Contraseña"
+              value={password}
+              onChange={setPassword}
+              autoComplete={isLogin ? 'current-password' : 'new-password'}
+              placeholder={isLogin ? 'Tu contraseña' : 'Mínimo 8 caracteres'}
+              disabled={disabled}
+            />
+
+            {isLogin ? (
+              <div className="flex justify-end">
                 <button
                   type="button"
-                  onClick={() => setShowPassword((current) => !current)}
-                  className="absolute inset-y-0 right-1 my-auto flex h-9 items-center rounded-lg px-3 text-xs font-semibold text-zinc-400 hover:bg-zinc-700/40 hover:text-zinc-200"
-                  aria-label={
-                    showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'
-                  }
+                  onClick={() => {
+                    void handleForgotPassword()
+                  }}
+                  disabled={disabled}
+                  className="text-xs font-semibold text-zinc-400 hover:text-lime-400 disabled:opacity-50"
                 >
-                  {showPassword ? 'Ocultar' : 'Mostrar'}
+                  {resetting ? 'Enviando enlace…' : '¿Olvidaste tu contraseña?'}
                 </button>
               </div>
-            </div>
+            ) : (
+              <>
+                <div className="rounded-xl border border-zinc-800 bg-zinc-950/60 px-3 py-2.5">
+                  <p className="mb-1.5 text-[11px] font-semibold tracking-wide text-zinc-500 uppercase">
+                    Seguridad de la contraseña
+                  </p>
+                  <PasswordChecklist password={password} />
+                </div>
+
+                <PasswordInput
+                  id="auth-password-confirm"
+                  label="Confirmar contraseña"
+                  value={confirmPassword}
+                  onChange={setConfirmPassword}
+                  autoComplete="new-password"
+                  placeholder="Repite la contraseña"
+                  disabled={disabled}
+                />
+
+                {confirmPassword.length > 0 &&
+                  password !== confirmPassword && (
+                    <p className="text-xs text-red-300">
+                      Las contraseñas no coinciden.
+                    </p>
+                  )}
+              </>
+            )}
 
             <div aria-live="polite" className="min-h-0">
               {error && (
@@ -213,7 +288,7 @@ export function AuthView() {
               type="submit"
               variant="primary"
               className="w-full"
-              disabled={pending}
+              disabled={!canSubmit}
             >
               {pending ? (
                 <>
