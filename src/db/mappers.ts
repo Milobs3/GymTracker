@@ -1,9 +1,15 @@
 import { toISODate } from '../lib/dates'
 import type {
   Exercise,
+  ExerciseChange,
   RoutineDay,
   RoutineExercise,
+  ScheduledWorkout,
+  ScheduleStatus,
   SetLog,
+  TrainingMode,
+  UserProfile,
+  WeeklyPlan,
   WorkoutSession,
 } from '../types'
 
@@ -31,6 +37,9 @@ export interface WorkoutSessionRow {
   routine_name: string
   started_at: string | null
   finished_at: string | null
+  duration_seconds: number | null
+  mode: string | null
+  changes: ExerciseChange[] | null
 }
 
 export interface SetLogRow {
@@ -47,6 +56,29 @@ export interface SetLogRow {
   exercises?: { name: string } | null
 }
 
+export interface UserProfileRow {
+  user_id: string
+  weight_kg: number | string | null
+  height_cm: number | string | null
+  age: number | null
+  goal: string | null
+  weekly_plan: unknown
+  created_at: string | null
+  updated_at: string | null
+}
+
+export interface ScheduledWorkoutRow {
+  id: string
+  routine_day_id: string | null
+  routine_name: string
+  scheduled_date: string
+  status: string
+  mode: string
+  session_id: string | null
+  created_at: string | null
+  updated_at: string | null
+}
+
 export function toMillis(value: string | null | undefined): number | undefined {
   if (!value) return undefined
   const millis = new Date(value).getTime()
@@ -55,6 +87,31 @@ export function toMillis(value: string | null | undefined): number | undefined {
 
 export function toISOString(millis: number): string {
   return new Date(millis).toISOString()
+}
+
+function normalizeNumber(value: number | string | null): number | undefined {
+  if (value == null) return undefined
+  const parsed = typeof value === 'number' ? value : Number(value)
+  return Number.isFinite(parsed) ? parsed : undefined
+}
+
+function isTrainingMode(value: unknown): value is TrainingMode {
+  return value === 'guided' || value === 'free'
+}
+
+function isScheduleStatus(value: unknown): value is ScheduleStatus {
+  return (
+    value === 'scheduled' || value === 'completed' || value === 'cancelled'
+  )
+}
+
+export function normalizeWeeklyPlan(value: unknown): WeeklyPlan {
+  if (typeof value !== 'object' || value === null) return {}
+  const plan: WeeklyPlan = {}
+  for (const [key, id] of Object.entries(value)) {
+    if (typeof id === 'string' && id !== '') plan[key] = id
+  }
+  return plan
 }
 
 export function toExercise(row: ExerciseRow): Exercise {
@@ -109,6 +166,9 @@ export function toWorkoutSession(row: WorkoutSessionRow): WorkoutSession {
     startedAt,
     finishedAt,
     status: finishedAt != null ? 'finished' : 'active',
+    durationSeconds: row.duration_seconds ?? undefined,
+    mode: isTrainingMode(row.mode) ? row.mode : 'guided',
+    changes: Array.isArray(row.changes) ? row.changes : [],
   }
 }
 
@@ -134,5 +194,43 @@ export function setLogToRow(log: SetLog) {
     reps: log.reps,
     completed: true,
     created_at: toISOString(log.completedAt),
+  }
+}
+
+export function toUserProfile(row: UserProfileRow): UserProfile {
+  return {
+    weightKg: normalizeNumber(row.weight_kg),
+    heightCm: normalizeNumber(row.height_cm),
+    age: row.age ?? undefined,
+    goal: row.goal?.trim() ? row.goal.trim() : undefined,
+    weeklyPlan: normalizeWeeklyPlan(row.weekly_plan),
+    updatedAt: toMillis(row.updated_at) ?? Date.now(),
+  }
+}
+
+export function toScheduledWorkout(
+  row: ScheduledWorkoutRow,
+): ScheduledWorkout {
+  return {
+    id: row.id,
+    routineDayId: row.routine_day_id,
+    routineName: row.routine_name,
+    date: row.scheduled_date,
+    status: isScheduleStatus(row.status) ? row.status : 'scheduled',
+    mode: isTrainingMode(row.mode) ? row.mode : 'guided',
+    sessionId: row.session_id,
+    updatedAt: toMillis(row.updated_at) ?? Date.now(),
+  }
+}
+
+export function scheduledWorkoutToRow(workout: ScheduledWorkout) {
+  return {
+    routine_day_id: workout.routineDayId,
+    routine_name: workout.routineName,
+    scheduled_date: workout.date,
+    status: workout.status,
+    mode: workout.mode,
+    session_id: workout.sessionId ?? null,
+    updated_at: toISOString(workout.updatedAt),
   }
 }

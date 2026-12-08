@@ -15,7 +15,7 @@ export function ScreenHeader({
   onBack,
 }: ScreenHeaderProps) {
   return (
-    <header className="sticky top-0 z-30 -mx-4 mb-5 border-b border-zinc-900 bg-zinc-950/90 px-4 pt-[calc(0.9rem+env(safe-area-inset-top))] pb-3 backdrop-blur">
+    <header className="sticky top-0 z-30 -mx-4 mb-5 border-b border-zinc-900 bg-zinc-950/90 px-4 pt-[calc(0.9rem+env(safe-area-inset-top))] pb-3 backdrop-blur md:-mx-6 md:px-6 md:pt-5">
       <div className="flex items-center gap-3">
         {onBack && (
           <button

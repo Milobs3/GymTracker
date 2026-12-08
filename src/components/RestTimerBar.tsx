@@ -9,8 +9,8 @@ export function RestTimerBar() {
   const progress = total > 0 ? Math.max(0, Math.min(1, remaining / total)) : 0
 
   return (
-    <div className="fixed inset-x-0 bottom-[calc(4.6rem+env(safe-area-inset-bottom))] z-40 px-3">
-      <div className="mx-auto max-w-md overflow-hidden rounded-2xl border border-lime-400/25 bg-zinc-900/95 shadow-xl shadow-black/50 backdrop-blur">
+    <div className="fixed inset-x-0 bottom-[calc(4.6rem+env(safe-area-inset-bottom))] z-40 px-3 md:bottom-4">
+      <div className="mx-auto max-w-md overflow-hidden rounded-2xl border border-lime-400/25 bg-zinc-900/95 shadow-xl shadow-black/50 backdrop-blur md:max-w-lg">
         <div className="h-1 bg-zinc-800">
           <div
             className="h-full bg-lime-400 transition-[width] duration-300"

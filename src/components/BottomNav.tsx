@@ -1,16 +1,22 @@
 import { NavLink } from 'react-router-dom'
-import { ClipboardIcon, DumbbellIcon, HistoryIcon } from './icons'
+import {
+  CalendarIcon,
+  ClipboardIcon,
+  DumbbellIcon,
+  HistoryIcon,
+} from './icons'
 
 const tabs = [
-  { to: '/', label: 'Entrenar', icon: DumbbellIcon, end: true },
+  { to: '/', label: 'Hoy', icon: DumbbellIcon, end: true },
+  { to: '/calendario', label: 'Calendario', icon: CalendarIcon, end: false },
   { to: '/rutinas', label: 'Rutinas', icon: ClipboardIcon, end: false },
   { to: '/historial', label: 'Historial', icon: HistoryIcon, end: false },
 ]
 
 export function BottomNav() {
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-zinc-800/80 bg-zinc-950/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
-      <div className="mx-auto grid max-w-md grid-cols-3">
+    <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-zinc-800/80 bg-zinc-950/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
+      <div className="mx-auto grid max-w-md grid-cols-4">
         {tabs.map(({ to, label, icon: Icon, end }) => (
           <NavLink
             key={to}

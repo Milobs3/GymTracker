@@ -1,10 +1,12 @@
 import { useMemo, useRef, useState, type ChangeEvent } from 'react'
+import { BmiCard } from '../components/BmiCard'
 import { Button } from '../components/Button'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { EmptyState } from '../components/EmptyState'
 import { ErrorState } from '../components/ErrorState'
 import { InlineLoading } from '../components/InlineLoading'
 import { ScreenHeader } from '../components/ScreenHeader'
+import { Sheet } from '../components/Sheet'
 import {
   ChevronDownIcon,
   DownloadIcon,
@@ -16,9 +18,11 @@ import { useToast } from '../context/ToastContext'
 import {
   closeStaleSessions,
   fetchSetLogs,
+  fetchUserProfile,
   fetchWorkoutSessions,
   getPersonalRecords,
   groupLogsByExercise,
+  upsertUserProfile,
 } from '../db/queries'
 import { useSupabaseQuery } from '../hooks/useSupabaseQuery'
 import {
@@ -28,9 +32,19 @@ import {
   validateBackup,
   type BackupFile,
 } from '../lib/backup'
-import { formatDateLong, formatDateShort } from '../lib/dates'
+import {
+  formatDateLong,
+  formatDateShort,
+  formatDuration,
+} from '../lib/dates'
 import { messageForDataError } from '../lib/errors'
-import { formatKg, formatVolume } from '../lib/numbers'
+import {
+  formatKg,
+  formatVolume,
+  parseAge,
+  parseHeightCm,
+  parseWeight,
+} from '../lib/numbers'
 import type { SetLog, WorkoutSession } from '../types'
 
 function SessionCard({
@@ -63,10 +77,18 @@ function SessionCard({
                 EN CURSO
               </span>
             )}
+            {session.mode === 'free' && (
+              <span className="shrink-0 rounded-full bg-amber-400/15 px-2 py-0.5 text-[10px] font-semibold text-amber-300">
+                LIBRE
+              </span>
+            )}
           </div>
           <p className="mt-0.5 text-xs text-zinc-500 tabular-nums">
             {formatDateShort(session.date)} · {logs.length} series ·{' '}
             {formatVolume(volume)} kg
+            {session.durationSeconds != null
+              ? ` · ${formatDuration(session.durationSeconds)}`
+              : ''}
           </p>
         </div>
         <ChevronDownIcon
@@ -96,6 +118,20 @@ function SessionCard({
               </div>
             ))
           )}
+
+          {session.changes && session.changes.length > 0 && (
+            <div className="rounded-xl border border-amber-400/20 bg-amber-400/[0.06] px-3 py-2">
+              {session.changes.map((change) => (
+                <p
+                  key={`${change.from}-${change.to}`}
+                  className="text-[11px] text-amber-200"
+                >
+                  Cambiaste <strong>{change.from}</strong> por{' '}
+                  <strong>{change.to}</strong>
+                </p>
+              ))}
+            </div>
+          )}
         </div>
       )}
     </div>
@@ -112,15 +148,24 @@ export function HistoryPage() {
   const sessionsQuery = useSupabaseQuery(fetchWorkoutSessions, [reloadKey])
   const logsQuery = useSupabaseQuery(fetchSetLogs, [reloadKey])
   const recordsQuery = useSupabaseQuery(getPersonalRecords, [reloadKey])
+  const profileQuery = useSupabaseQuery(fetchUserProfile, [reloadKey])
 
   const sessions = sessionsQuery.data
   const allLogs = logsQuery.data
   const records = recordsQuery.data
+  const profile = profileQuery.data
 
   const [pendingBackup, setPendingBackup] = useState<BackupFile | null>(null)
   const [importing, setImporting] = useState(false)
   const [exporting, setExporting] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
+  const [profileOpen, setProfileOpen] = useState(false)
+  const [savingProfile, setSavingProfile] = useState(false)
+  const [weightInput, setWeightInput] = useState('')
+  const [heightInput, setHeightInput] = useState('')
+  const [ageInput, setAgeInput] = useState('')
+  const [goalInput, setGoalInput] = useState('')
+  const [profileError, setProfileError] = useState('')
 
   const logsBySession = useMemo(() => {
     const map = new Map<string, SetLog[]>()
@@ -207,6 +252,51 @@ export function HistoryPage() {
     }
   }
 
+  const openProfileEditor = () => {
+    setWeightInput(profile?.weightKg != null ? String(profile.weightKg) : '')
+    setHeightInput(profile?.heightCm != null ? String(profile.heightCm) : '')
+    setAgeInput(profile?.age != null ? String(profile.age) : '')
+    setGoalInput(profile?.goal ?? '')
+    setProfileError('')
+    setProfileOpen(true)
+  }
+
+  const saveProfile = async () => {
+    const weight = parseWeight(weightInput)
+    const height = parseHeightCm(heightInput)
+    if (weight == null) {
+      setProfileError('Introduce un peso válido en kg.')
+      return
+    }
+    if (height == null) {
+      setProfileError('Introduce una estatura válida en cm.')
+      return
+    }
+    const age = ageInput.trim() === '' ? null : parseAge(ageInput)
+    if (ageInput.trim() !== '' && age == null) {
+      setProfileError('La edad debe estar entre 10 y 100.')
+      return
+    }
+
+    setSavingProfile(true)
+    setProfileError('')
+    try {
+      await upsertUserProfile({
+        weightKg: weight,
+        heightCm: height,
+        age,
+        goal: goalInput.trim() === '' ? null : goalInput.trim(),
+      })
+      profileQuery.refresh()
+      setProfileOpen(false)
+      toast('Perfil corporal actualizado', 'success')
+    } catch (error) {
+      setProfileError(messageForDataError(error))
+    } finally {
+      setSavingProfile(false)
+    }
+  }
+
   return (
     <>
       <ScreenHeader
@@ -218,7 +308,7 @@ export function HistoryPage() {
         }
       />
 
-      <div className="space-y-5">
+      <div className="space-y-5 lg:grid lg:grid-cols-2 lg:items-start lg:gap-5 lg:space-y-0">
         <section>
           <h2 className="mb-2 text-[11px] font-semibold tracking-wider text-zinc-500 uppercase">
             Cuenta
@@ -246,6 +336,51 @@ export function HistoryPage() {
               {signingOut ? 'Cerrando sesión…' : 'Cerrar sesión'}
             </Button>
           </div>
+        </section>
+
+        <section>
+          <h2 className="mb-2 text-[11px] font-semibold tracking-wider text-zinc-500 uppercase">
+            Perfil corporal
+          </h2>
+          {profileQuery.error ? (
+            <p className="rounded-2xl border border-red-500/25 bg-red-500/5 p-4 text-sm text-red-300">
+              {profileQuery.error}
+            </p>
+          ) : profile === undefined ? (
+            <div className="rounded-2xl border border-zinc-800 bg-zinc-900 p-4 text-sm text-zinc-500">
+              Cargando perfil…
+            </div>
+          ) : profile === null ? (
+            <div className="rounded-2xl border border-dashed border-zinc-700 bg-zinc-900/60 p-4">
+              <p className="text-sm text-zinc-400">
+                Completa tu perfil corporal para calcular el IMC.
+              </p>
+              <Button
+                variant="secondary"
+                className="mt-3 w-full"
+                onClick={openProfileEditor}
+              >
+                Completar perfil
+              </Button>
+            </div>
+          ) : (
+            <>
+              <BmiCard
+                weightKg={profile.weightKg}
+                heightCm={profile.heightCm}
+                age={profile.age}
+                goal={profile.goal}
+                onEdit={openProfileEditor}
+              />
+              <Button
+                variant="secondary"
+                className="mt-2 w-full"
+                onClick={openProfileEditor}
+              >
+                Actualizar peso y datos
+              </Button>
+            </>
+          )}
         </section>
 
         <section>
@@ -287,7 +422,7 @@ export function HistoryPage() {
           </div>
         </section>
 
-        <section>
+        <section className="lg:col-span-2">
           <h2 className="mb-2 text-[11px] font-semibold tracking-wider text-zinc-500 uppercase">
             Sesiones
           </h2>
@@ -384,6 +519,99 @@ export function HistoryPage() {
         }}
         onCancel={() => setPendingBackup(null)}
       />
+
+      <Sheet
+        open={profileOpen}
+        onClose={() => setProfileOpen(false)}
+        title="Actualizar perfil corporal"
+      >
+        <div className="space-y-3">
+          <div className="grid grid-cols-2 gap-3">
+            <label className="block">
+              <span className="mb-1.5 block text-[11px] font-semibold tracking-wide text-zinc-500 uppercase">
+                Peso (kg)
+              </span>
+              <input
+                type="text"
+                inputMode="decimal"
+                autoComplete="off"
+                value={weightInput}
+                onChange={(event) => setWeightInput(event.target.value)}
+                className="h-12 w-full rounded-xl border border-zinc-700/70 bg-zinc-900 px-3.5 text-base font-semibold text-zinc-100 tabular-nums outline-none focus:border-lime-400/70 focus:ring-2 focus:ring-lime-400/20"
+              />
+            </label>
+            <label className="block">
+              <span className="mb-1.5 block text-[11px] font-semibold tracking-wide text-zinc-500 uppercase">
+                Estatura (cm)
+              </span>
+              <input
+                type="text"
+                inputMode="decimal"
+                autoComplete="off"
+                value={heightInput}
+                onChange={(event) => setHeightInput(event.target.value)}
+                className="h-12 w-full rounded-xl border border-zinc-700/70 bg-zinc-900 px-3.5 text-base font-semibold text-zinc-100 tabular-nums outline-none focus:border-lime-400/70 focus:ring-2 focus:ring-lime-400/20"
+              />
+            </label>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <label className="block">
+              <span className="mb-1.5 block text-[11px] font-semibold tracking-wide text-zinc-500 uppercase">
+                Edad (opcional)
+              </span>
+              <input
+                type="text"
+                inputMode="numeric"
+                autoComplete="off"
+                value={ageInput}
+                onChange={(event) => setAgeInput(event.target.value)}
+                className="h-12 w-full rounded-xl border border-zinc-700/70 bg-zinc-900 px-3.5 text-base font-semibold text-zinc-100 tabular-nums outline-none focus:border-lime-400/70 focus:ring-2 focus:ring-lime-400/20"
+              />
+            </label>
+            <label className="block">
+              <span className="mb-1.5 block text-[11px] font-semibold tracking-wide text-zinc-500 uppercase">
+                Objetivo (opcional)
+              </span>
+              <input
+                type="text"
+                autoComplete="off"
+                value={goalInput}
+                onChange={(event) => setGoalInput(event.target.value)}
+                placeholder="Ganar músculo…"
+                className="h-12 w-full rounded-xl border border-zinc-700/70 bg-zinc-900 px-3.5 text-base font-semibold text-zinc-100 outline-none placeholder:font-normal placeholder:text-zinc-600 focus:border-lime-400/70 focus:ring-2 focus:ring-lime-400/20"
+              />
+            </label>
+          </div>
+
+          <BmiCard
+            weightKg={parseWeight(weightInput) ?? undefined}
+            heightCm={parseHeightCm(heightInput) ?? undefined}
+            age={parseAge(ageInput) ?? undefined}
+            goal={goalInput || undefined}
+            compact
+          />
+
+          {profileError && (
+            <p className="rounded-xl border border-red-500/25 bg-red-500/10 px-3 py-2 text-xs text-red-300">
+              {profileError}
+            </p>
+          )}
+
+          <Button
+            variant="primary"
+            className="w-full"
+            onClick={() => {
+              void saveProfile()
+            }}
+            disabled={savingProfile}
+          >
+            {savingProfile ? 'Guardando…' : 'Guardar cambios'}
+          </Button>
+          <p className="text-center text-[11px] text-zinc-600">
+            El IMC se recalcula automáticamente con tu nuevo peso.
+          </p>
+        </div>
+      </Sheet>
     </>
   )
 }

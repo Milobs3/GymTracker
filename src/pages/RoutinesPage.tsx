@@ -115,7 +115,7 @@ export function RoutinesPage() {
           }
         />
       ) : (
-        <div className="space-y-3">
+        <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
           {days.map((day) => {
             const totalSets = day.exercises.reduce(
               (total, item) => total + item.targetSets,

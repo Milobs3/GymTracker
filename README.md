@@ -16,6 +16,7 @@ Los datos se guardan en **Supabase (PostgreSQL + Auth)**: cada cuenta ve únicam
 
 1. Crea un proyecto en [supabase.com](https://supabase.com).
 2. Abre el **SQL Editor** y ejecuta el contenido completo de [`supabase/schema.sql`](supabase/schema.sql). Crea las tablas, índices, políticas RLS y permisos.
+   - Si tu proyecto ya tenía las tablas de la versión anterior, ejecuta en su lugar [`supabase_schema_update.sql`](supabase_schema_update.sql). Añade `user_profiles`, `scheduled_workouts` y las columnas de duración/metadatos del historial sin borrar datos.
 3. En **Project Settings → API** copia la *Project URL* y la *anon/publishable key*.
 4. Copia `.env.example` a `.env` y rellena los valores:
 
@@ -67,15 +68,31 @@ El registro ya envía `emailRedirectTo` con el origen actual de la app. Si abres
 
 ## Uso
 
-- **Entrenar**: elige el día; al abrir un ejercicio verás tu última sesión como referencia. Rellena peso (`inputMode="decimal"`, acepta coma) y reps, y pulsa el check. Al completar una serie arranca el temporizador de descanso flotante (+15 s / −15 s / omitir) con el descanso configurado para ese ejercicio. **Autocompletar** copia los valores de la sesión anterior. **Finalizar** cierra la sesión y la guarda en el historial.
+- **Onboarding**: la primera vez que entras se pide peso y estatura (edad y objetivo son opcionales). La app calcula el IMC, muestra su categoría y una nota informativa. Puedes actualizar el peso desde el perfil en **Historial** y el IMC se recalcula al momento.
+- **Entrenar**: la tarjeta superior muestra el estado de hoy (rutina pendiente, completado o descanso). Elige **Guiado** para usar las series predefinidas de tu rutina o **Libre / Flexible** para añadir series sobre la marcha, ejercicios extra y reemplazar ejercicios. El modo libre guarda la sesión en `localStorage` hasta que confirmas el resumen final; descartarla no escribe nada.
+- **Calendario**: vista mensual y semanal con indicadores de pendiente/completado/cancelado. Configura tu plan semanal, programa una rutina en una fecha, mueve un entrenamiento o cancélalo sin tocar el historial.
 - **Rutinas**: crea, edita, duplica o elimina días. Puedes añadir ejercicios existentes o crear nuevos, y ajustar series objetivo, reps objetivo y descanso (presets de 60/90/120/150 s).
-- **Historial**: sesiones agrupadas por fecha, récord personal (peso máximo, desempata por reps) por ejercicio, perfil con **Cerrar sesión** y exportación/importación completa en JSON.
+- **Historial**: sesiones agrupadas por fecha, duración y cambios de ejercicio, récord personal (peso máximo, desempata por reps) por ejercicio, perfil corporal con IMC y exportación/importación completa en JSON.
 
 ## Cómo funciona
 
 ### Primer inicio de sesión
 
 Si la cuenta no tiene ejercicios ni rutinas, se inserta automáticamente la rutina base de 4 días (Push A, Pull A, Push B, Pull B) con 19 ejercicios. El seed solo se ejecuta cuando **ambas** tablas están vacías para ese usuario.
+
+Después, si `user_profiles` no tiene peso/estatura, se muestra un onboarding obligatorio. Los datos se guardan vinculados a `user_id` y el IMC se calcula con `peso / (estatura_m²)`.
+
+### Planificación y calendario
+
+- `user_profiles.weekly_plan` guarda la rutina asignada a cada día de la semana (`1` = lunes … `7` = domingo).
+- `scheduled_workouts` guarda las ocurrencias explícitas: programadas, completadas o canceladas. Los días del plan semanal sin fila propia se muestran como pendientes implícitos.
+- Mover una ocurrencia implícita deja una marca cancelada en el día original y crea/actualiza la fecha destino. Cancelar no borra sesiones ni series del historial.
+- Al finalizar cualquier sesión se marca el día correspondiente como completado.
+
+### Modos de entrenamiento
+
+- **Guiado**: se mantiene el flujo anterior. La sesión se crea en la primera serie y se cierra con duración al pulsar **Finalizar**.
+- **Libre / Flexible**: la sesión vive en `localStorage` (`gym-tracker:free-session:<user_id>`) con `started_at`. Las series se añaden a mano y los reemplazos se guardan como metadatos (`changes`). Al confirmar el resumen se insertan la sesión y todas las series; al descartar no se escribe nada.
 
 ### Sesiones y series
 

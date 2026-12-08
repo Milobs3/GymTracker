@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import {
+  completeScheduledWorkout,
   createSetLog,
   deleteSetLog,
   ensureSession,
@@ -109,10 +110,23 @@ export function useTrainSession(day: RoutineDay | null) {
 
   const finish = useCallback(async () => {
     if (!session?.id) return
-    await finishSession(session.id)
+    const finished = session
+    const durationSeconds = await finishSession(finished.id!, finished.startedAt)
+
+    // Best-effort: si el esquema de planificación aún no existe, el
+    // entrenamiento ya está guardado y no bloqueamos al usuario.
+    await completeScheduledWorkout({
+      date: finished.date,
+      sessionId: finished.id!,
+      routineDayId: finished.routineDayId,
+      routineName: finished.routineDayName,
+      mode: 'guided',
+    }).catch(() => undefined)
+
     setSession(null)
     setLogs([])
     setVersion((current) => current + 1)
+    return durationSeconds
   }, [session])
 
   const reload = useCallback(() => {

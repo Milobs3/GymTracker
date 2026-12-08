@@ -2,12 +2,14 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { ConfigNotice } from './components/ConfigNotice'
 import { Layout } from './components/Layout'
 import { LoadingScreen } from './components/LoadingScreen'
+import { OnboardingGate } from './components/OnboardingGate'
 import { SeedGate } from './components/SeedGate'
 import { AuthProvider, useAuth } from './context/AuthContext'
 import { RestTimerProvider } from './context/RestTimerContext'
 import { ToastProvider } from './context/ToastContext'
 import { isSupabaseConfigured } from './lib/supabase'
 import { AuthView } from './pages/AuthView'
+import { CalendarPage } from './pages/CalendarPage'
 import { HistoryPage } from './pages/HistoryPage'
 import { RoutineEditorPage } from './pages/RoutineEditorPage'
 import { RoutinesPage } from './pages/RoutinesPage'
@@ -19,6 +21,7 @@ function AppRoutes() {
     <Routes>
       <Route element={<Layout />}>
         <Route index element={<TrainPage />} />
+        <Route path="calendario" element={<CalendarPage />} />
         <Route path="rutinas" element={<RoutinesPage />} />
         <Route path="rutinas/nueva" element={<RoutineEditorPage />} />
         <Route path="rutinas/:id" element={<RoutineEditorPage />} />
@@ -42,7 +45,9 @@ function Root() {
 
   return (
     <SeedGate>
-      <AppRoutes />
+      <OnboardingGate>
+        <AppRoutes />
+      </OnboardingGate>
     </SeedGate>
   )
 }
